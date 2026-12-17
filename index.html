@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jeongwoo Kim</title>
+<meta name="description" content="Jeongwoo Kim (김정우), School of Computing, KAIST. LLM agents, multilingual LLMs, and urban simulation.">
+<meta name="theme-color" content="#0A111D">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:ital,wght@0,300;0,400;0,600;0,800;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  /* ---------- tokens ---------- */
+  :root{
+    --night:#0A111D;   /* background: a city map at night */
+    --deep:#111A2A;    /* raised surfaces */
+    --line:#1F2C44;    /* rules and the route line */
+    --sodium:#F0A640;  /* streetlight amber: agents, active stop, links */
+    --paper:#E9E6DE;   /* main text */
+    --mist:#8E9BB1;    /* secondary text */
+    --sans:"Overpass","Pretendard Variable",Pretendard,system-ui,sans-serif;
+    --ko:"Pretendard Variable",Pretendard,system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--night);color:var(--paper);font-family:var(--sans);font-size:17px;line-height:1.65;-webkit-font-smoothing:antialiased}
+  a{color:inherit;text-decoration-line:underline;text-decoration-color:rgba(240,166,64,.5);text-decoration-thickness:1px;text-underline-offset:.22em;transition:color .15s,text-decoration-color .15s}
+  a:hover{color:#fff;text-decoration-color:var(--sodium)}
+  :focus-visible{outline:2px solid var(--sodium);outline-offset:3px;border-radius:2px}
+  ::selection{background:rgba(240,166,64,.35)}
+  .ko-text{font-family:var(--ko)}
+
+  /* ---------- nav ---------- */
+  .nav{position:fixed;inset:0 0 auto 0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 24px;border-bottom:1px solid transparent;transition:background-color .25s,border-color .25s}
+  .nav.solid{background:rgba(10,17,29,.88);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom-color:var(--line)}
+  .nav .home{font-weight:800;letter-spacing:-.01em;text-decoration:none;opacity:0;transition:opacity .25s}
+  .nav.solid .home{opacity:1}
+  .nav ul{list-style:none;margin:0;padding:0;display:flex;gap:22px;font-size:15px}
+  .nav ul a{color:var(--mist);text-decoration:none}
+  .nav ul a:hover,.nav ul a[aria-current="true"]{color:var(--paper)}
+
+  /* ---------- hero ---------- */
+  .hero{position:relative;min-height:100vh;min-height:100svh;display:flex;align-items:center;overflow:hidden;isolation:isolate;cursor:crosshair}
+  #city{position:absolute;inset:0;width:100%;height:100%;z-index:-2;touch-action:pan-y}
+  .hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:
+      linear-gradient(90deg,rgba(10,17,29,.95) 0%,rgba(10,17,29,.74) 32%,rgba(10,17,29,0) 60%),
+      linear-gradient(0deg,var(--night) 0%,rgba(10,17,29,0) 20%)}
+  .hero-text{width:100%;max-width:1080px;margin:0 auto;padding:120px 24px 96px;pointer-events:none;cursor:auto}
+  .hero-text a{pointer-events:auto}
+  .hero h1{margin:0;font-size:clamp(3.2rem,9vw,7rem);line-height:.92;font-weight:800;letter-spacing:-.035em}
+  .hero h1 .ko-name{display:block;margin-top:20px;font-family:var(--ko);font-weight:300;font-size:clamp(1.2rem,2.3vw,1.7rem);line-height:1.2;letter-spacing:.04em;color:var(--mist)}
+  .lead{max-width:30ch;margin:32px 0 0;font-size:clamp(1.15rem,1.9vw,1.4rem);line-height:1.45;font-weight:300}
+  .hero-links{display:flex;flex-wrap:wrap;gap:10px 24px;margin:32px 0 0;padding:0;list-style:none;font-size:16px}
+  .caption{position:absolute;right:24px;bottom:28px;max-width:290px;margin:0;font-size:13px;line-height:1.5;color:var(--mist);text-align:right}
+
+  /* ---------- sections as stops on a route ---------- */
+  .stop{position:relative}
+  .wrap{position:relative;max-width:1080px;margin:0 auto;padding:72px 24px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:40px}
+  .wrap::before{content:"";position:absolute;left:31px;top:0;bottom:0;width:2px;background:var(--line);transition:background-color .4s}
+  .stop.passed .wrap::before{background:rgba(240,166,64,.5)}
+  .stop:first-of-type .wrap::before{top:84px}
+  .stop:last-of-type .wrap::before{bottom:auto;height:84px}
+  .stop-name{position:sticky;top:88px;align-self:start;margin:0;padding-left:36px;font-size:1.25rem;line-height:1.3;font-weight:600}
+  .stop-name::before{content:"";position:absolute;left:0;top:.2em;width:16px;height:16px;border-radius:50%;border:2px solid var(--mist);background:var(--night);transition:background-color .3s,border-color .3s,box-shadow .3s}
+  .stop.passed .stop-name::before{border-color:var(--sodium)}
+  .stop.current .stop-name::before{background:var(--sodium);box-shadow:0 0 0 6px rgba(240,166,64,.16)}
+  .stop-body{min-width:0;max-width:720px}
+  .stop-body > p{margin:0 0 1em}
+
+  .about{display:grid;grid-template-columns:minmax(0,1fr) 160px;gap:36px;align-items:start}
+  .about p{margin:0 0 1em}
+  .portrait{width:160px;aspect-ratio:4/5;margin:0;border-radius:6px;overflow:hidden;background:var(--deep);border:1px solid var(--line)}
+  .portrait img{display:block;width:100%;height:100%;object-fit:cover}
+  .interests{margin:8px 0 0;padding:0;list-style:none}
+  .interests li{position:relative;padding-left:22px;margin:4px 0}
+  .interests li::before{content:"";position:absolute;left:2px;top:.62em;width:8px;height:8px;border-radius:50%;background:var(--sodium)}
+  .interests li:first-child{font-weight:600}
+
+  /* attention figure */
+  .attn{margin:40px 0 0;padding:20px 20px 16px;background:var(--deep);border:1px solid var(--line);border-radius:6px}
+  .attn canvas{display:block;width:100%}
+  .attn figcaption{margin-top:12px;font-size:14px;line-height:1.5;color:var(--mist)}
+
+  .group + .group{margin-top:48px}
+  .group h3{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--mist)}
+  .entry{display:grid;grid-template-columns:9rem minmax(0,1fr);gap:4px 24px;padding:18px 0;border-top:1px solid rgba(31,44,68,.8)}
+  .entry:first-of-type{border-top:0;padding-top:4px}
+  .when{padding-top:2px;color:var(--mist);font-size:15px;font-variant-numeric:tabular-nums}
+  .what h4{margin:0;font-size:1.06rem;line-height:1.4;font-weight:600}
+  .what p{margin:4px 0 0;font-size:16px;color:#C5C9D2}
+  .what .meta{color:var(--mist);font-size:15px}
+  .what .en{font-style:italic}
+  .contact-list{margin:0;padding:0;list-style:none}
+  .contact-list li{margin:4px 0}
+
+  footer{max-width:1080px;margin:0 auto;padding:24px 24px 48px 60px;font-size:14px;color:var(--mist)}
+
+  /* ---------- edit mode (open the site with #edit at the end of the address) ---------- */
+  html.editing body{padding-bottom:160px}
+  html.editing .hero-text{pointer-events:auto}
+  html.editing [contenteditable]{outline:1px dashed rgba(240,166,64,.35);outline-offset:3px;border-radius:2px;cursor:text}
+  html.editing [contenteditable]:focus{outline:1px solid var(--sodium);background:rgba(240,166,64,.06)}
+  .edit-bar{position:fixed;left:12px;right:12px;bottom:12px;z-index:50;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;background:var(--deep);border:1px solid var(--sodium);border-radius:10px;font-size:14px;line-height:1.3;box-shadow:0 8px 30px rgba(0,0,0,.55)}
+  .edit-bar .msg{flex:1 1 100%;color:var(--mist)}
+  .edit-bar label{display:flex;align-items:center;gap:6px;flex:1 1 220px;color:var(--mist)}
+  .edit-bar input[type=url]{flex:1;min-width:0;font:inherit;background:var(--night);color:var(--paper);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+  .edit-bar input[type=url]:disabled{opacity:.45}
+  .edit-bar button{font:inherit;font-weight:600;color:var(--night);background:var(--paper);border:0;border-radius:6px;padding:7px 11px;cursor:pointer}
+  .edit-bar button.primary{background:var(--sodium)}
+  .edit-bar button:disabled{opacity:.4;cursor:default}
+
+  /* ---------- small screens ---------- */
+  @media (max-width:720px){
+    .nav{padding:12px 16px}
+    .nav .home{display:none}
+    .nav ul{gap:16px;font-size:14px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+    .hero{align-items:flex-end}
+    .hero::after{background:linear-gradient(0deg,var(--night) 0%,rgba(10,17,29,.92) 36%,rgba(10,17,29,0) 60%)}
+    .hero-text{padding:0 24px 64px}
+    .caption{position:static;margin-top:28px;text-align:left}
+    .wrap{grid-template-columns:minmax(0,1fr);gap:16px;padding:56px 24px}
+    .stop:first-of-type .wrap::before{top:68px}
+    .stop:last-of-type .wrap::before{height:68px}
+    .stop-name{position:relative;top:auto}
+    .stop-body{padding-left:36px}
+    .about{grid-template-columns:minmax(0,1fr);gap:20px}
+    .portrait{order:-1;width:120px}
+    .attn{margin-left:-36px;padding:14px 12px 12px}
+    .entry{grid-template-columns:minmax(0,1fr)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *{transition:none!important}
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav" aria-label="Sections">
+  <a class="home" href="#top">Jeongwoo Kim</a>
+  <ul>
+    <li><a href="#research">Research</a></li>
+    <li><a href="#presentations">Presentations</a></li>
+    <li><a href="#teaching">Teaching</a></li>
+    <li><a href="#activities">Activities</a></li>
+    <li><a href="#contact">Contact</a></li>
+  </ul>
+</nav>
+
+<header class="hero" id="top">
+  <canvas id="city" aria-hidden="true"></canvas>
+  <div class="hero-text">
+    <h1>Jeongwoo Kim<span class="ko-name">김정우</span></h1>
+    <p class="lead">I study large language models, and how LLM agents can stand in for the people of a city.</p>
+    <ul class="hero-links">
+      <li><a href="mailto:jwoo0500@kaist.ac.kr">Email</a></li>
+      <li><a href="cv.pdf">CV</a></li>
+      <li><a href="https://github.com/Jwoo0704">GitHub</a></li>
+    </ul>
+    <p class="caption">Each light is an LLM agent living as a resident. Trains carry them between Mokpo and Gwangju. Tap the map to add more.</p>
+  </div>
+</header>
+
+<main>
+  <section class="stop" id="about">
+    <div class="wrap">
+      <h2 class="stop-name">About</h2>
+      <div class="stop-body">
+        <div class="about">
+          <div>
+            <p>I'm an undergraduate in the School of Computing at KAIST, working on large language models. I'm most interested in LLM agents that can act like real people, and in what those agents can tell us about the cities we live in.</p>
+            <p>My urban work began with the Mokpo–Gwangju corridor, where I grew up: who can reach a hospital, how long it takes, and what a new rail line would change. Next, I want to bring the two together and simulate residents at city scale.</p>
+            <ul class="interests" aria-label="Research interests">
+              <li>LLM agents and social simulation</li>
+              <li>Multilingual LLMs</li>
+              <li>Transit accessibility and regional rail</li>
+            </ul>
+          </div>
+          <figure class="portrait"><img src="data:image/jpeg;base64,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" alt="Jeongwoo Kim" width="320" height="400"></figure>
+        </div>
+        <figure class="attn">
+          <canvas id="attn" aria-hidden="true"></canvas>
+          <figcaption>An LLM agent turns a persona into a travel plan. Lines show which words of the prompt each new word looks back at. Illustration, not real model output.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="stop" id="research">
+    <div class="wrap">
+      <h2 class="stop-name">Research</h2>
+      <div class="stop-body">
+        <div class="group">
+          <h3>Education</h3>
+          <div class="entry">
+            <div class="when">2024 – 2029</div>
+            <div class="what">
+              <h4>B.S. in Computer Science, KAIST</h4>
+              <p class="meta">School of Computing, Daejeon. Expected February 2029.</p>
+            </div>
+          </div>
+        </div>
+        <div class="group">
+          <h3>Research experience</h3>
+          <div class="entry">
+            <div class="when">2026.07 – now</div>
+            <div class="what">
+              <h4>Undergraduate research intern, SSAG Lab</h4>
+              <p class="meta">Advised by Prof. Seonga Cho. School of Digital Humanities and Computational Social Sciences, KAIST.</p>
+              <p>Regional rail planning for the Mokpo–Gwangju corridor, measured through transit travel time and older adults' access to major hospitals.</p>
+            </div>
+          </div>
+          <div class="entry">
+            <div class="when">2025.12 – 2026.06</div>
+            <div class="what">
+              <h4>Undergraduate research intern, U&amp;I Lab</h4>
+              <p class="meta">Advised by Prof. Alice Oh. School of Computing, KAIST.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stop" id="presentations">
+    <div class="wrap">
+      <h2 class="stop-name">Presentations</h2>
+      <div class="stop-body">
+        <div class="entry">
+          <div class="when">2026.11</div>
+          <div class="what">
+            <h4 class="ko-text">노년층의 상급의료시설 접근성 개선을 위한 전남광주통합특별시 광주-목포 광역철도 노선</h4>
+            <p class="en">A Gwangju–Mokpo regional rail line for older adults' access to tertiary hospitals in Jeonnam-Gwangju</p>
+            <p class="meta"><span class="ko-text"><strong>김정우</strong>, 조성아</span>. Fall Conference of the Korean Association of Geographic Information Studies, Jeju. Oral presentation.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stop" id="projects">
+    <div class="wrap">
+      <h2 class="stop-name">Projects</h2>
+      <div class="stop-body">
+        <div class="entry">
+          <div class="when">2025 Fall</div>
+          <div class="what">
+            <h4>Ieum (<span class="ko-text">이음</span>), an AI chat app</h4>
+            <p class="meta">Tech for Impact, KAIST × Kakao Impact. Partner: <span class="ko-text">발달장애청년허브 사부작</span>.</p>
+            <p>An AI-based chat application built with a hub for young adults with developmental disabilities. I worked on planning and problem definition. <a href="https://techforimpact.io/campus/project?selectedId=48">Project page</a></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stop" id="teaching">
+    <div class="wrap">
+      <h2 class="stop-name">Teaching</h2>
+      <div class="stop-body">
+        <div class="entry">
+          <div class="when">2026 Fall – now</div>
+          <div class="what">
+            <h4>Teaching assistant, Tech for Impact</h4>
+            <p class="meta">Prof. Sukyoung Ryu. School of Computing, KAIST.</p>
+            <p>Ran team feedback sessions and set up the course's first peer evaluation between teammates.</p>
+          </div>
+        </div>
+        <div class="entry">
+          <div class="when">2025.06 – now</div>
+          <div class="what">
+            <h4>Mentor, <span class="ko-text">이끌다 교육연구소</span></h4>
+            <p>AI and data literacy projects with high school students, including text mining and prompting with open LLMs.</p>
+          </div>
+        </div>
+        <div class="entry">
+          <div class="when">2025</div>
+          <div class="what">
+            <h4>Guest lecture at KAIST</h4>
+            <p>For students visiting from my high school in Mokpo.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stop" id="activities">
+    <div class="wrap">
+      <h2 class="stop-name">Activities</h2>
+      <div class="stop-body">
+        <div class="entry">
+          <div class="when">2024.08 – 2025.06</div>
+          <div class="what">
+            <h4>Vice president and head of general affairs, ITISME</h4>
+            <p class="meta">KAIST startup club</p>
+          </div>
+        </div>
+        <div class="entry">
+          <div class="when">2024.02 – 2025.12</div>
+          <div class="what">
+            <h4>Reporter, <span class="ko-text">카이스트신문</span></h4>
+            <p class="meta">KAIST's campus newspaper</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stop" id="contact">
+    <div class="wrap">
+      <h2 class="stop-name">Contact</h2>
+      <div class="stop-body">
+        <p>Email is the best way to reach me.</p>
+        <ul class="contact-list">
+          <li><a href="mailto:jwoo0500@kaist.ac.kr">jwoo0500@kaist.ac.kr</a></li>
+          <li><a href="cv.pdf">CV (PDF)</a></li>
+          <li><a href="https://github.com/Jwoo0704">github.com/Jwoo0704</a></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>Last updated December 2026</footer>
+
+<script>
+/* ---------- route progress and nav ---------- */
+(() => {
+  const nav = document.querySelector('.nav');
+  const stops = [...document.querySelectorAll('.stop')];
+  const links = [...document.querySelectorAll('.nav ul a')];
+  function update() {
+    const mid = innerHeight * 0.45;
+    let cur = -1;
+    stops.forEach((s, i) => { if (s.getBoundingClientRect().top < mid) cur = i; });
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = stops.length - 1;
+    stops.forEach((s, i) => {
+      s.classList.toggle('passed', i <= cur);
+      s.classList.toggle('current', i === cur);
+    });
+    const id = cur >= 0 ? '#' + stops[cur].id : '';
+    links.forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === id ? 'true' : 'false'));
+    nav.classList.toggle('solid', scrollY > 40);
+  }
+  addEventListener('scroll', update, { passive: true });
+  addEventListener('resize', update);
+  update();
+})();
+
+/* ---------- hero: two city cores, a rail line, and LLM resident agents ---------- */
+(() => {
+  const hero = document.querySelector('.hero');
+  const canvas = document.getElementById('city');
+  const ctx = canvas.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const PAPER = '233,230,222', SODIUM = '240,166,64', STREET = '62,84,124', BG = '#0A111D';
+  const TRAIN_EVERY = 3.2, TRAIN_DUR = 4.2;
+  const THOUGHTS = [
+    'Clinic at 10. Taking the 8:40 train.',
+    'Two transfers is too many. Bus instead.',
+    'Visiting my daughter in Gwangju.',
+    "It's market day in Mokpo.",
+    'Night shift ends at 11. Is there a late train?',
+    'The station is too far to walk with my knees.',
+    'Lunch with friends near Gwangju Station.'
+  ];
+
+  let W = 0, H = 0, dpr = 1, cores = [], rail = null, agents = [], trains = [], clock = [0, 0];
+  let born = 0, builtOnce = false, raf = 0, lastT = 0, inView = true;
+  let thought = null, nextThought = 0, thoughtIdx = Math.floor(Math.random() * THOUGHTS.length);
+  const ptr = { x: 0, y: 0, on: false };
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+  function buildCore(name, cx, cy, R, sp, ang) {
+    const map = new Map(), nodes = [], edges = [];
+    const n = Math.ceil(R / sp) + 1, c = Math.cos(ang), s = Math.sin(ang);
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const lx = i * sp, ly = j * sp, d = Math.hypot(lx, ly) / R;
+      if (d > 1 || Math.random() < d * d * .7) continue;
+      const jx = lx + rand(-.16, .16) * sp, jy = ly + rand(-.16, .16) * sp;
+      const node = { x: cx + jx * c - jy * s, y: cy + jx * s + jy * c, d, nb: [] };
+      map.set(i + ',' + j, node); nodes.push(node);
+    }
+    for (const [k, a] of map) {
+      const [i, j] = k.split(',').map(Number);
+      for (const [di, dj] of [[1, 0], [0, 1]]) {
+        const b = map.get((i + di) + ',' + (j + dj));
+        if (b && Math.random() > .1) { a.nb.push(b); b.nb.push(a); edges.push({ a, b, d: (a.d + b.d) / 2 }); }
+      }
+    }
+    let best = new Set(); const seen = new Set();
+    for (const st of nodes) {
+      if (seen.has(st)) continue;
+      const comp = new Set([st]), q = [st]; seen.add(st);
+      while (q.length) { const u = q.pop(); for (const v of u.nb) if (!seen.has(v)) { seen.add(v); comp.add(v); q.push(v); } }
+      if (comp.size > best.size) best = comp;
+    }
+    for (const nd of nodes) nd.nb = nd.nb.filter(v => best.has(v));
+    return { name, cx, cy, R, nodes: nodes.filter(x => best.has(x)), edges: edges.filter(e => best.has(e.a) && best.has(e.b)), queue: [] };
+  }
+
+  function nearest(core, x, y) {
+    let b = null, bd = Infinity;
+    for (const nd of core.nodes) { const d = (nd.x - x) ** 2 + (nd.y - y) ** 2; if (d < bd) { bd = d; b = nd; } }
+    return b;
+  }
+
+  function pathTo(from, to) {
+    const prev = new Map([[from, null]]), q = [from];
+    for (let h = 0; h < q.length; h++) {
+      const u = q[h]; if (u === to) break;
+      for (const v of u.nb) if (!prev.has(v)) { prev.set(v, u); q.push(v); }
+    }
+    if (!prev.has(to)) return [];
+    const p = []; for (let u = to; u && u !== from; u = prev.get(u)) p.push(u);
+    return p.reverse();
+  }
+
+  function buildRail(A, B) {
+    const a = A.terminal, b = B.terminal;
+    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
+    const qx = (a.x + b.x) / 2 - dy / L * L * .14, qy = (a.y + b.y) / 2 + dx / L * L * .14;
+    const pts = [], acc = [0], N = 80;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, u = 1 - t;
+      pts.push({ x: u * u * a.x + 2 * u * t * qx + t * t * b.x, y: u * u * a.y + 2 * u * t * qy + t * t * b.y });
+      if (i) acc.push(acc[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    }
+    const len = acc[N];
+    const at = s => {
+      const tg = clamp(s) * len; let i = 1;
+      while (i < N && acc[i] < tg) i++;
+      const f = (tg - acc[i - 1]) / ((acc[i] - acc[i - 1]) || 1);
+      return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f };
+    };
+    return { pts, acc, len, at, stations: [.3, .52, .76] };
+  }
+
+  function makeAgent(core, node) {
+    const a = { core, from: node, prev: null, to: null, p: 0, speed: rand(18, 34), state: 'roam', path: [],
+      hops: Math.floor(rand(4, 26)), commuter: Math.random() < .35, x: node.x, y: node.y, glow: 0, born: performance.now() };
+    pickNext(a);
+    return a;
+  }
+
+  function pickNext(a) {
+    if (a.state === 'toTerm' && a.path.length) { a.to = a.path.shift(); return; }
+    if (a.state === 'toTerm') { wait(a); return; }
+    if (a.commuter && a.hops <= 0) {
+      a.state = 'toTerm'; a.path = pathTo(a.from, a.core.terminal);
+      if (a.path.length) { a.to = a.path.shift(); return; }
+      wait(a); return;
+    }
+    const opts = a.from.nb.filter(nd => nd !== a.prev), list = opts.length ? opts : a.from.nb;
+    a.to = list.length ? list[Math.floor(Math.random() * list.length)] : null;
+    a.hops--;
+  }
+  function wait(a) { a.state = 'wait'; a.to = null; a.x = a.core.terminal.x; a.y = a.core.terminal.y; a.core.queue.push(a); }
+
+  function step(a, dt) {
+    if (a.state === 'wait' || a.state === 'ride') return;
+    if (!a.to) { pickNext(a); if (!a.to) return; }
+    const dx = a.to.x - a.from.x, dy = a.to.y - a.from.y, L = Math.hypot(dx, dy) || 1;
+    a.p += a.speed * dt / L;
+    if (a.p >= 1) { a.prev = a.from; a.from = a.to; a.to = null; a.p = 0; a.x = a.from.x; a.y = a.from.y; pickNext(a); return; }
+    a.x = a.from.x + dx * a.p; a.y = a.from.y + dy * a.p;
+  }
+
+  function updateTrains(dt) {
+    for (let i = 0; i < 2; i++) {
+      clock[i] += dt;
+      if (clock[i] >= TRAIN_EVERY) {
+        clock[i] = 0;
+        const riders = cores[i].queue.splice(0);
+        riders.forEach(r => r.state = 'ride');
+        trains.push({ from: i, t: 0, riders });
+      }
+    }
+    for (const tr of trains) {
+      tr.t += dt / TRAIN_DUR;
+      if (tr.t >= 1) {
+        const dest = cores[1 - tr.from];
+        for (const r of tr.riders) {
+          Object.assign(r, { core: dest, from: dest.terminal, prev: null, to: null, p: 0, x: dest.terminal.x, y: dest.terminal.y, state: 'roam', hops: Math.floor(rand(6, 30)) });
+          pickNext(r);
+        }
+      }
+    }
+    trains = trains.filter(tr => tr.t < 1);
+  }
+
+  // an agent "says" what it is planning, typed out like model output
+  function inSafeZone(a) {
+    return W >= H * 1.05 ? (a.x > W * .52 && a.x < W - 40 && a.y > 70 && a.y < H - 60)
+                         : (a.y > 70 && a.y < H * .5 && a.x > 20 && a.x < W - 20);
+  }
+  function updateThought(now) {
+    if (thought && now - thought.t0 > 4200) thought = null;
+    if (!thought && now > nextThought) {
+      const pool = agents.filter(a => a.state === 'roam' && inSafeZone(a));
+      if (pool.length) {
+        thought = { a: pool[Math.floor(Math.random() * pool.length)], text: THOUGHTS[thoughtIdx++ % THOUGHTS.length], t0: now };
+        nextThought = now + 5600;
+      }
+    }
+  }
+  function drawThought(now) {
+    if (!thought) return;
+    const { a, text, t0 } = thought;
+    if (a.state === 'ride') { thought = null; return; }
+    const el = now - t0, shown = text.slice(0, Math.floor(el / 32));
+    const fade = clamp(el / 200) * (1 - clamp((el - 3700) / 500));
+    if (fade <= 0) return;
+    ctx.font = '400 12px Overpass, "Pretendard Variable", sans-serif';
+    const tw = ctx.measureText(text).width, pw = tw + 20, ph = 26;
+    let bx = a.x + 14, by = a.y - 40;
+    if (bx + pw > W - 8) bx = a.x - 14 - pw;
+    by = Math.max(8, by);
+    ctx.globalAlpha = fade;
+    ctx.strokeStyle = `rgba(${SODIUM},.55)`; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(bx + (bx > a.x ? 0 : pw), by + ph); ctx.stroke();
+    ctx.fillStyle = 'rgba(10,17,29,.9)';
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx, by, pw, ph, 6) : ctx.rect(bx, by, pw, ph); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = `rgba(${PAPER},.95)`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.fillText(shown + (shown.length < text.length ? '▍' : ''), bx + 10, by + ph / 2 + 1);
+    ctx.globalAlpha = 1;
+    a.glow = Math.max(a.glow, .9);
+  }
+
+  function line(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+
+  function draw(now) {
+    const el = reduce ? 1e6 : now - born;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
+    const G = cores[1];
+
+    const ringA = clamp((el - 1200) / 1200) * .07;
+    if (ringA > 0) {
+      ctx.setLineDash([2, 6]); ctx.lineWidth = 1; ctx.strokeStyle = `rgba(${PAPER},${ringA})`;
+      for (const k of [1.35, 1.9, 2.6]) { ctx.beginPath(); ctx.arc(G.cx, G.cy, G.R * k, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.setLineDash([]);
+    }
+
+    const intro = el / 1500;
+    for (const c of cores) for (const e of c.edges) {
+      const r = clamp((intro - e.d * .8) / .25); if (r <= 0) continue;
+      ctx.strokeStyle = `rgba(${STREET},${(.6 - .32 * e.d) * r})`;
+      ctx.lineWidth = e.d < .35 ? 1.3 : 1;
+      line(e.a.x, e.a.y, e.a.x + (e.b.x - e.a.x) * r, e.a.y + (e.b.y - e.a.y) * r);
+    }
+
+    const rr = ease(clamp((el - 900) / 1100));
+    if (rr > 0) {
+      ctx.strokeStyle = `rgba(${PAPER},.36)`; ctx.lineWidth = 1.6; ctx.beginPath();
+      const tg = rr * rail.len;
+      rail.pts.forEach((p, i) => { if (rail.acc[i] <= tg) i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); });
+      const e = rail.at(rr); ctx.lineTo(e.x, e.y); ctx.stroke();
+      ctx.lineWidth = 1.4; ctx.strokeStyle = `rgba(${PAPER},.6)`; ctx.fillStyle = BG;
+      for (const s of [0, ...rail.stations, 1]) {
+        if (rr < s) continue;
+        const p = rail.at(s), big = s === 0 || s === 1;
+        ctx.beginPath(); ctx.arc(p.x, p.y, big ? 4.5 : 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    }
+
+    const la = clamp((el - 1800) / 800);
+    if (la > 0) {
+      ctx.font = '400 12px Overpass, "Pretendard Variable", sans-serif';
+      ctx.fillStyle = `rgba(${PAPER},${.48 * la})`; ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+      for (const c of cores) {
+        let x, y;
+        if (c === cores[0]) { x = Math.max(8, c.cx - c.R - ctx.measureText(c.name).width - 8); y = c.cy - 6; }
+        else { x = Math.min(c.cx + c.R * .45, W - 70); y = Math.min(c.cy + c.R * .92, H - 24); }
+        ctx.fillText(c.name, x, y);
+      }
+    }
+
+    const aa = clamp((el - 1700) / 900);
+    if (aa > 0) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (const a of agents) {
+        if (a.state === 'ride') continue;
+        const near = ptr.on ? clamp(1 - Math.hypot(a.x - ptr.x, a.y - ptr.y) / 140) : 0;
+        a.glow += (near - a.glow) * (reduce ? 1 : .12);
+        const f = (reduce ? 1 : clamp((now - a.born) / 600)) * aa;
+        if (near > .02) { ctx.strokeStyle = `rgba(${SODIUM},${.35 * near * f})`; ctx.lineWidth = 1; line(a.x, a.y, ptr.x, ptr.y); }
+        ctx.fillStyle = `rgba(${SODIUM},${(.07 + .14 * a.glow) * f})`;
+        ctx.beginPath(); ctx.arc(a.x, a.y, 5 + 5 * a.glow, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(255,214,150,${.85 * f})`;
+        ctx.beginPath(); ctx.arc(a.x, a.y, 1.5 + .9 * a.glow, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.lineCap = 'round';
+      for (const tr of trains) {
+        const e = ease(tr.t), s = tr.from === 0 ? e : 1 - e, s2 = tr.from === 0 ? s - .035 : s + .035;
+        const h = rail.at(s), t = rail.at(s2), g = Math.min(1, .4 + tr.riders.length * .12);
+        ctx.strokeStyle = `rgba(${SODIUM},${.22 * g * aa})`; ctx.lineWidth = 10; line(h.x, h.y, t.x, t.y);
+        ctx.strokeStyle = `rgba(255,222,170,${.9 * aa})`; ctx.lineWidth = 2.6; line(h.x, h.y, t.x, t.y);
+      }
+      ctx.lineCap = 'butt';
+      ctx.globalCompositeOperation = 'source-over';
+      if (!reduce) drawThought(now);
+    }
+  }
+
+  function build() {
+    const r = hero.getBoundingClientRect();
+    W = r.width; H = r.height; dpr = Math.min(2, devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    const m = Math.min(W, H), wide = W >= H * 1.05;
+    const M = wide ? buildCore('Mokpo', W * .47, H * .76, m * .17, 22, -.38) : buildCore('Mokpo', W * .27, H * .4, m * .25, 18, -.38);
+    const G = wide ? buildCore('Gwangju', W * .77, H * .36, m * .29, 24, .14) : buildCore('Gwangju', W * .7, H * .19, m * .36, 19, .14);
+    const term = (A, B) => { const dx = B.cx - A.cx, dy = B.cy - A.cy, L = Math.hypot(dx, dy); return nearest(A, A.cx + dx / L * A.R * .35, A.cy + dy / L * A.R * .35); };
+    M.terminal = term(M, G); G.terminal = term(G, M);
+    cores = [M, G]; rail = buildRail(M, G);
+    agents = []; trains = []; clock = [0, TRAIN_EVERY / 2]; thought = null;
+    const count = Math.round(clamp(W * H / 8000, 50, 170));
+    for (let i = 0; i < count; i++) {
+      const c = Math.random() < .68 ? G : M, nd = c.nodes[Math.floor(Math.random() * c.nodes.length)];
+      const a = makeAgent(c, nd);
+      if (a.to) { a.p = Math.random(); a.x = a.from.x + (a.to.x - a.from.x) * a.p; a.y = a.from.y + (a.to.y - a.from.y) * a.p; }
+      a.born = 0;
+      agents.push(a);
+    }
+    born = builtOnce ? performance.now() - 5000 : performance.now();
+    nextThought = born + 3200;
+    builtOnce = true;
+  }
+
+  function frame(now) {
+    const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+    if (now - born > 1700) { for (const a of agents) step(a, dt); updateTrains(dt); updateThought(now); }
+    draw(now);
+    raf = requestAnimationFrame(frame);
+  }
+  function start() { if (reduce || raf || !inView) return; lastT = performance.now(); raf = requestAnimationFrame(frame); }
+  function stop() { cancelAnimationFrame(raf); raf = 0; }
+
+  const editing = () => document.documentElement.classList.contains('editing');
+  function pos(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  hero.addEventListener('pointermove', e => { const p = pos(e); ptr.x = p.x; ptr.y = p.y; ptr.on = true; if (reduce) draw(performance.now()); });
+  hero.addEventListener('pointerleave', () => { ptr.on = false; if (reduce) draw(performance.now()); });
+  hero.addEventListener('pointercancel', () => { ptr.on = false; });
+  hero.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') setTimeout(() => ptr.on = false, 900); });
+  hero.addEventListener('pointerdown', e => {
+    if (e.target.closest('a') || (editing() && e.target.closest('.hero-text'))) return;
+    const p = pos(e); ptr.x = p.x; ptr.y = p.y; ptr.on = true;
+    let bestN = null, bestC = null, bd = Infinity;
+    for (const c of cores) { const nd = nearest(c, p.x, p.y), d = Math.hypot(nd.x - p.x, nd.y - p.y); if (d < bd) { bd = d; bestN = nd; bestC = c; } }
+    for (let i = 0; i < 6; i++) { const a = makeAgent(bestC, bestN); a.commuter = true; a.hops = Math.floor(rand(1, 6)); agents.push(a); }
+    if (agents.length > 420) agents.splice(0, agents.length - 420);
+    if (reduce) draw(performance.now());
+  });
+
+  let lw = 0, lh = 0, tmr = 0;
+  function onResize() {
+    const r = hero.getBoundingClientRect();
+    if (Math.abs(r.width - lw) < 1 && Math.abs(r.height - lh) < 140) return;
+    lw = r.width; lh = r.height; build();
+    if (reduce) draw(performance.now());
+  }
+  addEventListener('resize', () => { clearTimeout(tmr); tmr = setTimeout(onResize, 150); });
+  onResize();
+  if (document.fonts) document.fonts.ready.then(() => { if (reduce) draw(performance.now()); });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([en]) => { inView = en.isIntersecting; inView ? start() : stop(); }).observe(hero);
+  }
+  start();
+})();
+
+/* ---------- attention figure: an agent writes its plan word by word ---------- */
+(() => {
+  const cv = document.getElementById('attn'); if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const prompt = ['Persona:', '68', 'years', 'old,', 'lives', 'in', 'Hampyeong.', 'Hospital', 'visit', 'in', 'Gwangju,', 'Tuesday', 'morning.'];
+  const output = ['I', 'will', 'take', 'the', '8:40', 'train', 'from', 'Hampyeong', 'and', 'reach', 'Gwangju', 'before', '10.'];
+  const A = [[[0,.6],[1,.3]], [[11,.4],[12,.4]], [[7,.5],[8,.4]], [[8,.3]], [[11,.7],[12,.9]], [[6,.6],[10,.6],[4,.3]],
+             [[6,.5],[5,.3]], [[6,1],[4,.4]], [[7,.2]], [[10,.5],[7,.5]], [[10,1],[9,.3]], [[12,.6],[7,.4]], [[12,.8],[11,.5],[1,.2]]];
+  const FONT = '400 15px Overpass, "Pretendard Variable", sans-serif', LABEL = '600 13px Overpass, "Pretendard Variable", sans-serif';
+  const PADX = 8, CH = 28, GAP = 6, ROWGAP = 8;
+  let W = 0, H = 0, dpr = 1, pBoxes = [], oBoxes = [], raf = 0, t0 = 0, inView = false;
+
+  function layout() {
+    W = cv.clientWidth; dpr = Math.min(2, devicePixelRatio || 1);
+    ctx.font = FONT;
+    const place = (words, y0) => {
+      const boxes = []; let x = 0, y = y0;
+      for (const w of words) {
+        const bw = ctx.measureText(w).width + PADX * 2;
+        if (x + bw > W && x > 0) { x = 0; y += CH + ROWGAP; }
+        boxes.push({ w, x, y, bw }); x += bw + GAP;
+      }
+      return { boxes, bottom: y + CH };
+    };
+    const p = place(prompt, 24);
+    const o = place(output, p.bottom + 96);
+    pBoxes = p.boxes; oBoxes = o.boxes; H = o.bottom + 2;
+    cv.style.height = H + 'px';
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  }
+
+  function chip(b, fill, stroke, text) {
+    ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(b.x + .5, b.y + .5, b.bw - 1, CH - 1, 5) : ctx.rect(b.x + .5, b.y + .5, b.bw - 1, CH - 1);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = text; ctx.fillText(b.w, b.x + PADX, b.y + CH / 2 + 1);
+  }
+
+  function draw(shownF) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const shown = Math.floor(shownF), cur = shown - 1;
+    const frac = shownF - shown;
+    ctx.font = LABEL; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#8E9BB1';
+    ctx.fillText('Prompt', 0, 14);
+    ctx.fillText("Agent's plan", 0, oBoxes[0].y - 10);
+    ctx.font = FONT; ctx.textBaseline = 'middle';
+    // attention lines
+    for (let i = 0; i < shown; i++) {
+      const isCur = i === cur, o = oBoxes[i];
+      for (const [pi, w] of A[i]) {
+        const p = pBoxes[pi];
+        const x1 = o.x + o.bw / 2, y1 = o.y, x2 = p.x + p.bw / 2, y2 = p.y + CH;
+        const alpha = isCur ? w * .9 * Math.min(1, frac * 4 + .2) : w * .1;
+        ctx.strokeStyle = `rgba(240,166,64,${alpha})`; ctx.lineWidth = isCur ? 1 + w * 1.6 : 1;
+        ctx.beginPath(); ctx.moveTo(x1, y1);
+        ctx.bezierCurveTo(x1, y1 - (y1 - y2) * .45, x2, y2 + (y1 - y2) * .45, x2, y2); ctx.stroke();
+      }
+    }
+    // prompt chips, lit by the current word's attention
+    const lit = new Map(cur >= 0 ? A[cur] : []);
+    for (let i = 0; i < pBoxes.length; i++) {
+      const w = lit.get(i) || 0;
+      chip(pBoxes[i], `rgba(240,166,64,${.04 + w * .22})`, w ? `rgba(240,166,64,${.3 + w * .5})` : '#1F2C44', w > .5 ? '#F6E7CC' : '#B9C0CC');
+    }
+    // generated words
+    for (let i = 0; i < oBoxes.length; i++) {
+      if (i < shown) chip(oBoxes[i], i === cur ? 'rgba(240,166,64,.2)' : 'rgba(233,230,222,.05)', i === cur ? '#F0A640' : '#2A3A57', '#E9E6DE');
+      else { ctx.setLineDash([3, 4]); chip(oBoxes[i], 'rgba(0,0,0,0)', '#1F2C44', 'rgba(0,0,0,0)'); ctx.setLineDash([]); }
+    }
+  }
+
+  const PER = 520, HOLD = 2600;
+  function frame(now) {
+    const el = now - t0, total = output.length * PER + HOLD;
+    const k = el % total;
+    draw(Math.min(output.length, 1 + k / PER));
+    raf = requestAnimationFrame(frame);
+  }
+  function start() { if (reduce || raf || !inView) return; t0 = performance.now(); raf = requestAnimationFrame(frame); }
+  function stop() { cancelAnimationFrame(raf); raf = 0; }
+
+  function refresh() { layout(); if (reduce || !raf) draw(output.length); }
+  refresh();
+  let lw = W;
+  addEventListener('resize', () => { if (cv.clientWidth !== lw) { lw = cv.clientWidth; refresh(); } });
+  if (document.fonts) document.fonts.ready.then(refresh);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([en]) => { inView = en.isIntersecting; inView ? start() : stop(); }).observe(cv);
+  } else { inView = true; start(); }
+})();
+
+/* ---------- edit mode: open the page with #edit at the end of the address ---------- */
+(() => {
+  const root = document.documentElement;
+  const want = () => location.hash === '#edit' || new URLSearchParams(location.search).has('edit');
+  if (!want()) { addEventListener('hashchange', () => { if (want()) location.reload(); }); return; }
+
+  const SEL = '.hero h1, .lead, .hero-links li, .caption, .stop-name, .stop-body > p, .about p, .interests li, .group h3, .what h4, .what p, .when, .contact-list li, .attn figcaption, footer';
+  root.classList.add('editing');
+  const mark = scope => scope.querySelectorAll(SEL).forEach(el => { el.contentEditable = 'true'; el.spellcheck = false; });
+  mark(document);
+
+  const bar = document.createElement('div');
+  bar.className = 'edit-bar';
+  bar.innerHTML =
+    '<span class="msg">Editing. Tap any text to change it, then download and upload index.html to GitHub.</span>' +
+    '<label>Link <input type="url" placeholder="Tap a link to change its address" disabled></label>' +
+    '<button type="button" data-act="dup" disabled>Copy entry</button>' +
+    '<button type="button" data-act="del" disabled>Delete entry</button>' +
+    '<button type="button" data-act="photo">Change photo</button>' +
+    '<button type="button" data-act="save" class="primary">Download index.html</button>' +
+    '<button type="button" data-act="exit">Done</button>' +
+    '<input type="file" accept="image/*" hidden>';
+  document.body.appendChild(bar);
+  const urlIn = bar.querySelector('input[type=url]'), fileIn = bar.querySelector('input[type=file]');
+  const dupB = bar.querySelector('[data-act=dup]'), delB = bar.querySelector('[data-act=del]');
+  let curLink = null, curEntry = null, dirty = false;
+
+  document.addEventListener('input', e => { if (e.target.isContentEditable) dirty = true; });
+  document.addEventListener('paste', e => {
+    if (!e.target.isContentEditable) return;
+    e.preventDefault();
+    document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+  });
+  document.addEventListener('selectionchange', () => {
+    const n = getSelection().anchorNode; if (!n || bar.contains(n)) return;
+    const el = n.nodeType === 1 ? n : n.parentElement; if (!el) return;
+    curLink = el.closest('[contenteditable] a, a[contenteditable]') || null;
+    urlIn.disabled = !curLink; urlIn.value = curLink ? curLink.getAttribute('href') || '' : '';
+    curEntry = el.closest('.entry'); dupB.disabled = delB.disabled = !curEntry;
+  });
+  urlIn.addEventListener('input', () => { if (curLink) { curLink.setAttribute('href', urlIn.value.trim()); dirty = true; } });
+
+  bar.addEventListener('click', e => {
+    const act = e.target.dataset && e.target.dataset.act; if (!act) return;
+    if (act === 'dup' && curEntry) {
+      const copy = curEntry.cloneNode(true); curEntry.after(copy); mark(copy); dirty = true;
+      copy.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    if (act === 'del' && curEntry && confirm('Delete this entry?')) { curEntry.remove(); curEntry = null; dupB.disabled = delB.disabled = true; dirty = true; }
+    if (act === 'photo') fileIn.click();
+    if (act === 'save') save();
+    if (act === 'exit') { if (!dirty || confirm('Leave edit mode without downloading your changes?')) { dirty = false; location.href = location.pathname; } }
+  });
+
+  // new photo: cropped to 4:5 and resized so the file stays small
+  fileIn.addEventListener('change', () => {
+    const f = fileIn.files[0]; if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = 320; c.height = 400;
+      const r = Math.max(320 / img.width, 400 / img.height), w = img.width * r, h = img.height * r;
+      c.getContext('2d').drawImage(img, (320 - w) / 2, (400 - h) / 2, w, h);
+      document.querySelector('.portrait img').src = c.toDataURL('image/jpeg', .86);
+      URL.revokeObjectURL(img.src); dirty = true;
+    };
+    img.src = URL.createObjectURL(f);
+    fileIn.value = '';
+  });
+
+  function save() {
+    const doc = root.cloneNode(true);
+    doc.classList.remove('editing'); if (!doc.className) doc.removeAttribute('class');
+    doc.querySelector('.edit-bar')?.remove();
+    doc.querySelectorAll('[contenteditable]').forEach(el => { el.removeAttribute('contenteditable'); el.removeAttribute('spellcheck'); });
+    doc.querySelectorAll('.stop').forEach(s => s.classList.remove('passed', 'current'));
+    doc.querySelector('.nav')?.classList.remove('solid');
+    doc.querySelectorAll('[aria-current]').forEach(a => a.removeAttribute('aria-current'));
+    doc.querySelectorAll('canvas').forEach(c => { c.removeAttribute('width'); c.removeAttribute('height'); c.removeAttribute('style'); });
+    const html = '<!DOCTYPE html>\n' + doc.outerHTML;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    a.download = 'index.html'; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    dirty = false;
+  }
+  addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+})();
+</script>
+</body>
+</html>
